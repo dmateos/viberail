@@ -1,6 +1,7 @@
+use std::collections::HashMap;
 use bevy::prelude::*;
 use crate::core::{GameSet, GridCoord};
-use crate::economy::{CargoType, Station};
+use crate::economy::{CargoType, PlayerWallet, Station, delivery_income};
 use crate::track::TrackGraph;
 
 pub struct TrainPlugin;
@@ -34,8 +35,9 @@ pub struct Train {
     pub route_index: usize,
     pub path: Vec<GridCoord>,
     pub path_index: usize,
-    pub cargo: u32,
+    pub cargo: HashMap<CargoType, u32>,
     pub cargo_capacity: u32,
+    pub loaded_at: Option<GridCoord>,
 }
 
 impl Train {
@@ -142,6 +144,7 @@ fn recompute_path(train: &mut Train, graph: &TrackGraph) {
 fn handle_cargo_at_stations(
     mut trains: Query<&mut Train>,
     mut stations: Query<&mut Station>,
+    mut wallet: ResMut<PlayerWallet>,
 ) {
     for mut train in &mut trains {
         let TrainState::WaitingAtStation { .. } = train.state else { continue };
@@ -149,17 +152,50 @@ fn handle_cargo_at_stations(
         for mut station in &mut stations {
             if station.coord != train.current_segment { continue; }
 
-            if train.cargo > 0 {
-                train.cargo = 0;
+            // Unload cargo and earn money
+            let total_cargo: u32 = train.cargo.values().sum();
+            if total_cargo > 0 {
+                let distance = if let Some(loaded_at) = train.loaded_at {
+                    (loaded_at.x - station.coord.x).abs() + (loaded_at.z - station.coord.z).abs()
+                } else {
+                    1
+                };
+
+                for (&cargo_type, &amount) in train.cargo.iter() {
+                    if amount > 0 {
+                        let income = delivery_income(cargo_type, amount, distance);
+                        wallet.earn(income);
+                    }
+                }
+                train.cargo.clear();
             }
 
-            let waiting = station.cargo_waiting.get(&CargoType::Passengers).copied().unwrap_or(0);
-            let space = train.cargo_capacity - train.cargo;
-            let to_load = waiting.min(space);
-            if to_load > 0 {
-                train.cargo += to_load;
-                *station.cargo_waiting.entry(CargoType::Passengers).or_insert(0) -= to_load;
+            // Load available cargo
+            let mut space = train.cargo_capacity;
+            let cargo_types = [
+                CargoType::Passengers,
+                CargoType::Grain,
+                CargoType::Coal,
+                CargoType::Iron,
+                CargoType::Food,
+                CargoType::Goods,
+            ];
+
+            for cargo_type in cargo_types {
+                if space == 0 { break; }
+                let waiting = station.cargo_waiting.get(&cargo_type).copied().unwrap_or(0);
+                let to_load = waiting.min(space);
+                if to_load > 0 {
+                    *train.cargo.entry(cargo_type).or_insert(0) += to_load;
+                    *station.cargo_waiting.entry(cargo_type).or_insert(0) -= to_load;
+                    space -= to_load;
+                }
             }
+
+            if train.cargo.values().sum::<u32>() > 0 {
+                train.loaded_at = Some(station.coord);
+            }
+
             break;
         }
     }
@@ -213,8 +249,9 @@ pub fn spawn_train(
                 route_index: 0,
                 path: Vec::new(),
                 path_index: 0,
-                cargo: 0,
+                cargo: HashMap::new(),
                 cargo_capacity: 20,
+                loaded_at: None,
             },
             Mesh3d(meshes.add(Cuboid::new(0.3, 0.2, 0.5))),
             MeshMaterial3d(materials.add(StandardMaterial {

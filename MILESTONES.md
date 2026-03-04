@@ -27,12 +27,12 @@
 - **Test**: Two stations, one train shuttling passengers between them
 
 ## M4: Money + Towns + Industries (Week 9-11)
-- [ ] PlayerWallet resource, starting capital 10,000
-- [ ] Track/station placement costs money; deliveries earn money (distance-based)
-- [ ] Town entities with demands (passengers, food, goods)
-- [ ] Industry entities producing raw materials (farm->grain, mine->coal+iron)
-- [ ] Industries output cargo to nearest station in range
-- [ ] HUD: money display, cargo list at selected station
+- [x] PlayerWallet resource, starting capital 10,000
+- [x] Track/station placement costs money; deliveries earn money (distance-based)
+- [x] Town entities with demands (passengers, food, goods)
+- [x] Industry entities producing raw materials (farm->grain, mine->coal+iron)
+- [x] Industries output cargo to nearest station in range
+- [x] HUD: money display, cargo list at selected station
 - **Test**: Connect mine to town, run train, watch money increase
 
 ## M5: Procedural Terrain (Week 12-14)

@@ -3,6 +3,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use bevy::prelude::*;
 use crate::core::{Direction, GameSet, GridCoord, GRID_SIZE};
+use crate::economy::{PlayerWallet, TRACK_COST};
 
 pub struct TrackPlugin;
 
@@ -370,13 +371,15 @@ fn spawn_curve_rails(
 
 // -- Public API --
 
-pub fn place_track(commands: &mut Commands, coord: GridCoord, existing: &TrackGraph) -> bool {
+pub fn place_track(commands: &mut Commands, coord: GridCoord, existing: &TrackGraph, wallet: &mut PlayerWallet) -> bool {
+    if !wallet.can_afford(TRACK_COST) { return false; }
     if coord.x < 0 || coord.x >= GRID_SIZE || coord.z < 0 || coord.z >= GRID_SIZE {
         return false;
     }
     if existing.has_track(&coord) {
         return false;
     }
+    wallet.spend(TRACK_COST);
     commands.spawn((
         TrackSegment { coord, track_type: TrackType::Single },
         Transform::default(),

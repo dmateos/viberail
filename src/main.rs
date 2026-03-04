@@ -9,7 +9,7 @@ mod ui;
 
 use bevy::{prelude::*, window::WindowResolution};
 use crate::core::{BuildMode, GameSet, HoveredCell};
-use crate::economy::Station;
+use crate::economy::{PlayerWallet, Station};
 use crate::track::{TrackGraph, TrackSegment};
 use crate::train::Train;
 
@@ -49,6 +49,7 @@ fn handle_build_input(
     hovered: Res<HoveredCell>,
     mode: Res<State<BuildMode>>,
     graph: Res<TrackGraph>,
+    mut wallet: ResMut<PlayerWallet>,
     track_query: Query<(Entity, &TrackSegment)>,
     station_query: Query<(Entity, &Station)>,
     mut train_query: Query<&mut Train>,
@@ -60,10 +61,10 @@ fn handle_build_input(
     if mouse.just_pressed(MouseButton::Left) {
         match **mode {
             BuildMode::TrackPlace | BuildMode::None => {
-                track::place_track(&mut commands, coord, &graph);
+                track::place_track(&mut commands, coord, &graph, &mut wallet);
             }
             BuildMode::StationPlace => {
-                economy::place_station(&mut commands, coord, &graph, &station_query);
+                economy::place_station(&mut commands, coord, &graph, &station_query, &mut wallet);
             }
             BuildMode::Demolish => {
                 economy::remove_station(&mut commands, coord, &station_query);
