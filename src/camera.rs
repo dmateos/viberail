@@ -56,11 +56,21 @@ fn spawn_camera(mut commands: Commands) {
 
     commands.spawn((
         DirectionalLight {
-            illuminance: 7_500.0,
-            shadows_enabled: true,
+            illuminance: 18_000.0,
+            shadows_enabled: false,
             ..default()
         },
         Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.8, 0.4, 0.0)),
+    ));
+
+    commands.spawn((
+        DirectionalLight {
+            illuminance: 8_500.0,
+            shadows_enabled: false,
+            color: Color::srgb(0.84, 0.90, 1.0),
+            ..default()
+        },
+        Transform::from_rotation(Quat::from_euler(EulerRot::XYZ, -0.35, -2.3, 0.0)),
     ));
 }
 

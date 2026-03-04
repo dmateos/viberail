@@ -90,12 +90,12 @@ pub fn track_height_at_coord(map: &TerrainMap, coord: GridCoord) -> f32 {
     let h01 = map.height_at(x0, z1).unwrap_or(h00);
     let h11 = map.height_at(x1, z1).unwrap_or(h00);
     let center = (h10 + h01) * 0.5;
-    let rough = [h00, h10, h01, h11]
+    let _rough = [h00, h10, h01, h11]
         .into_iter()
         .map(|h| (h - center).abs())
         .fold(0.0_f32, f32::max);
 
-    center + 0.03 + rough * 0.12
+    center + 0.05
 }
 
 pub fn track_world_pos(map: &TerrainMap, coord: GridCoord) -> Vec3 {
@@ -128,7 +128,8 @@ fn spawn_terrain(
     mut terrain_map: ResMut<TerrainMap>,
 ) {
     let terrain_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.90, 0.96, 0.90),
+        base_color: Color::WHITE,
+        unlit: true,
         perceptual_roughness: 0.9,
         ..default()
     });
@@ -141,6 +142,13 @@ fn spawn_terrain(
     let sky_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.54, 0.74, 0.96),
         unlit: true,
+        cull_mode: None,
+        ..default()
+    });
+    let cloud_mat = materials.add(StandardMaterial {
+        base_color: Color::srgba(1.0, 1.0, 1.0, 0.18),
+        unlit: true,
+        alpha_mode: AlphaMode::Blend,
         cull_mode: None,
         ..default()
     });
@@ -187,6 +195,7 @@ fn spawn_terrain(
         MeshMaterial3d(sky_mat),
         Transform::from_translation(Vec3::new(GRID_SIZE as f32 / 2.0, 900.0, GRID_SIZE as f32 / 2.0)),
     ));
+    spawn_cloud_layers(&mut commands, &mut meshes, cloud_mat);
 
     spawn_forest_trees(&mut commands, &mut meshes, &mut materials, &terrain_map);
 }
@@ -249,8 +258,8 @@ fn biome_color(biome: Biome) -> [f32; 4] {
     match biome {
         Biome::Water => [0.12, 0.40, 0.66, 1.0],
         Biome::Sand => [0.74, 0.68, 0.45, 1.0],
-        Biome::Grass => [0.26, 0.70, 0.20, 1.0],
-        Biome::Forest => [0.14, 0.46, 0.14, 1.0],
+        Biome::Grass => [0.24, 0.67, 0.20, 1.0],
+        Biome::Forest => [0.12, 0.47, 0.14, 1.0],
         Biome::Mountain => [0.46, 0.50, 0.50, 1.0],
     }
 }
@@ -341,12 +350,17 @@ fn spawn_forest_trees(
     let leaf_mesh_big = meshes.add(Cuboid::new(0.62, 0.38, 0.62));
     let leaf_mesh_small = meshes.add(Cuboid::new(0.44, 0.32, 0.44));
     let trunk_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.35, 0.24, 0.16),
+        base_color: Color::srgb(0.22, 0.14, 0.09),
         perceptual_roughness: 0.95,
         ..default()
     });
-    let leaf_mat = materials.add(StandardMaterial {
-        base_color: Color::srgb(0.18, 0.42, 0.19),
+    let leaf_mat_dark = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.10, 0.34, 0.12),
+        perceptual_roughness: 0.9,
+        ..default()
+    });
+    let leaf_mat_light = materials.add(StandardMaterial {
+        base_color: Color::srgb(0.20, 0.52, 0.20),
         perceptual_roughness: 0.9,
         ..default()
     });
@@ -368,7 +382,7 @@ fn spawn_forest_trees(
 
             let jitter_x = hash_to_unit(x, z, TERRAIN_SEED ^ 0x1234_4321) - 0.5;
             let jitter_z = hash_to_unit(x, z, TERRAIN_SEED ^ 0x89AB_CDEF) - 0.5;
-            let height_scale = 0.82 + hash_to_unit(x, z, TERRAIN_SEED ^ 0xDEAD_BEEF) * 0.5;
+            let height_scale = 1.05 + hash_to_unit(x, z, TERRAIN_SEED ^ 0xDEAD_BEEF) * 0.7;
             let pos = Vec3::new(
                 x as f32 + 0.5 + jitter_x * 0.35,
                 h,
@@ -386,18 +400,42 @@ fn spawn_forest_trees(
                     ));
                     parent.spawn((
                         Mesh3d(leaf_mesh_big.clone()),
-                        MeshMaterial3d(leaf_mat.clone()),
+                        MeshMaterial3d(leaf_mat_dark.clone()),
                         Transform::from_translation(Vec3::new(0.0, 0.58 * height_scale, 0.0))
                             .with_scale(Vec3::new(1.0, height_scale, 1.0)),
                     ));
                     parent.spawn((
                         Mesh3d(leaf_mesh_small.clone()),
-                        MeshMaterial3d(leaf_mat.clone()),
+                        MeshMaterial3d(leaf_mat_light.clone()),
                         Transform::from_translation(Vec3::new(0.0, 0.82 * height_scale, 0.0))
                             .with_scale(Vec3::new(1.0, height_scale, 1.0)),
                     ));
                 });
         }
+    }
+}
+
+fn spawn_cloud_layers(
+    commands: &mut Commands,
+    meshes: &mut ResMut<Assets<Mesh>>,
+    cloud_mat: Handle<StandardMaterial>,
+) {
+    let cloud_mesh = meshes.add(Cuboid::new(120.0, 0.6, 52.0));
+    for i in 0..14 {
+        let x = hash_to_unit(i, 11, TERRAIN_SEED ^ 0xA11C_E5A1) * GRID_SIZE as f32;
+        let z = hash_to_unit(i, 37, TERRAIN_SEED ^ 0xBEEF_5501) * GRID_SIZE as f32;
+        let y = 42.0 + hash_to_unit(i, 73, TERRAIN_SEED ^ 0x33CC_1188) * 26.0;
+        let yaw = (hash_to_unit(i, 29, TERRAIN_SEED ^ 0xCC77_9999) - 0.5) * 0.9;
+        let sx = 0.6 + hash_to_unit(i, 91, TERRAIN_SEED ^ 0x517E_0199) * 1.4;
+        let sz = 0.55 + hash_to_unit(i, 103, TERRAIN_SEED ^ 0x82CC_12AA) * 1.6;
+
+        commands.spawn((
+            Mesh3d(cloud_mesh.clone()),
+            MeshMaterial3d(cloud_mat.clone()),
+            Transform::from_translation(Vec3::new(x, y, z))
+                .with_rotation(Quat::from_rotation_y(yaw))
+                .with_scale(Vec3::new(sx, 1.0, sz)),
+        ));
     }
 }
 
