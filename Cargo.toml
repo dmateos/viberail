@@ -1,18 +1,9 @@
-[workspace]
-resolver = "2"
-members = [
-    "crates/viberail_app",
-    "crates/viberail_core",
-    "crates/viberail_terrain",
-    "crates/viberail_track",
-    "crates/viberail_train",
-    "crates/viberail_economy",
-    "crates/viberail_camera",
-    "crates/viberail_input",
-    "crates/viberail_ui",
-]
+[package]
+name = "viberail"
+version = "0.1.0"
+edition = "2024"
 
-[workspace.dependencies]
+[dependencies]
 bevy = "0.18"
 
 # Optimize all dependencies in dev builds (Bevy is unusably slow without this)

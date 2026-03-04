@@ -13,7 +13,6 @@ impl Plugin for CorePlugin {
     }
 }
 
-/// System sets for ordering across plugins. Input -> apply_deferred -> Simulation -> Rendering.
 #[derive(SystemSet, Debug, Clone, PartialEq, Eq, Hash)]
 pub enum GameSet {
     Input,
@@ -21,7 +20,6 @@ pub enum GameSet {
     Rendering,
 }
 
-/// Grid coordinate in the world. Each cell is 1x1 unit.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct GridCoord {
     pub x: i32,
@@ -33,12 +31,10 @@ impl GridCoord {
         Self { x, z }
     }
 
-    /// World-space center of this grid cell (y = 0).
     pub fn world_pos(&self) -> Vec3 {
         Vec3::new(self.x as f32 + 0.5, 0.0, self.z as f32 + 0.5)
     }
 
-    /// Convert a world position to the grid coordinate it falls in.
     pub fn from_world(pos: Vec3) -> Self {
         Self {
             x: pos.x.floor() as i32,
@@ -48,10 +44,10 @@ impl GridCoord {
 
     pub fn neighbors(&self) -> [GridCoord; 4] {
         [
-            GridCoord::new(self.x, self.z - 1), // North
-            GridCoord::new(self.x + 1, self.z), // East
-            GridCoord::new(self.x, self.z + 1), // South
-            GridCoord::new(self.x - 1, self.z), // West
+            GridCoord::new(self.x, self.z - 1),
+            GridCoord::new(self.x + 1, self.z),
+            GridCoord::new(self.x, self.z + 1),
+            GridCoord::new(self.x - 1, self.z),
         ]
     }
 }
@@ -101,10 +97,7 @@ pub enum BuildMode {
     Demolish,
 }
 
-/// Currently hovered grid cell.
 #[derive(Resource, Default, Debug)]
 pub struct HoveredCell(pub Option<GridCoord>);
 
-// Constants
 pub const GRID_SIZE: i32 = 64;
-pub const CELL_SIZE: f32 = 1.0;

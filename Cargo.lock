@@ -4737,84 +4737,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
-name = "viberail_app"
+name = "viberail"
 version = "0.1.0"
 dependencies = [
  "bevy",
- "viberail_camera",
- "viberail_core",
- "viberail_economy",
- "viberail_input",
- "viberail_terrain",
- "viberail_track",
- "viberail_train",
- "viberail_ui",
-]
-
-[[package]]
-name = "viberail_camera"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "viberail_core",
-]
-
-[[package]]
-name = "viberail_core"
-version = "0.1.0"
-dependencies = [
- "bevy",
-]
-
-[[package]]
-name = "viberail_economy"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "viberail_core",
- "viberail_track",
-]
-
-[[package]]
-name = "viberail_input"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "viberail_core",
-]
-
-[[package]]
-name = "viberail_terrain"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "viberail_core",
-]
-
-[[package]]
-name = "viberail_track"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "viberail_core",
-]
-
-[[package]]
-name = "viberail_train"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "viberail_core",
- "viberail_economy",
- "viberail_track",
-]
-
-[[package]]
-name = "viberail_ui"
-version = "0.1.0"
-dependencies = [
- "bevy",
- "viberail_core",
 ]
 
 [[package]]

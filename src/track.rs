@@ -1,8 +1,8 @@
-use std::collections::{BinaryHeap, HashMap, HashSet};
 use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet};
 
 use bevy::prelude::*;
-use viberail_core::{Direction, GameSet, GridCoord, GRID_SIZE};
+use crate::core::{Direction, GameSet, GridCoord, GRID_SIZE};
 
 pub struct TrackPlugin;
 
@@ -25,12 +25,8 @@ impl Plugin for TrackPlugin {
     }
 }
 
-// -- Events --
-
 #[derive(Message)]
 pub struct TrackChanged;
-
-// -- Components --
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrackType {
@@ -61,11 +57,8 @@ pub struct TrackSegment {
     pub track_type: TrackType,
 }
 
-/// Marker: this entity already has its 3D mesh children spawned.
 #[derive(Component)]
 struct HasMesh;
-
-// -- Resources --
 
 #[derive(Resource, Default)]
 pub struct TrackGraph {
@@ -84,7 +77,6 @@ impl TrackGraph {
             .unwrap_or_default()
     }
 
-    /// A* pathfinding from `start` to `goal`. Returns path including both endpoints, or None.
     pub fn find_path(&self, start: GridCoord, goal: GridCoord) -> Option<Vec<GridCoord>> {
         if !self.has_track(&start) || !self.has_track(&goal) {
             return None;
@@ -105,7 +97,6 @@ impl TrackGraph {
 
         while let Some(current) = open.pop() {
             if current.coord == goal {
-                // Reconstruct path
                 let mut path = vec![goal];
                 let mut node = goal;
                 while let Some(&prev) = came_from.get(&node) {
@@ -117,7 +108,6 @@ impl TrackGraph {
             }
 
             let current_g = g_score[&current.coord];
-
             for neighbor in self.neighbors_of(&current.coord) {
                 let tentative_g = current_g + 1;
                 if tentative_g < *g_score.get(&neighbor).unwrap_or(&i32::MAX) {
@@ -130,12 +120,9 @@ impl TrackGraph {
                 }
             }
         }
-
         None
     }
 }
-
-// -- A* helpers --
 
 fn heuristic(a: GridCoord, b: GridCoord) -> i32 {
     (a.x - b.x).abs() + (a.z - b.z).abs()
@@ -147,24 +134,14 @@ struct AStarNode {
 }
 
 impl Eq for AStarNode {}
-
 impl PartialEq for AStarNode {
-    fn eq(&self, other: &Self) -> bool {
-        self.f_score == other.f_score
-    }
+    fn eq(&self, other: &Self) -> bool { self.f_score == other.f_score }
 }
-
 impl Ord for AStarNode {
-    fn cmp(&self, other: &Self) -> Ordering {
-        // Reversed for min-heap
-        other.f_score.cmp(&self.f_score)
-    }
+    fn cmp(&self, other: &Self) -> Ordering { other.f_score.cmp(&self.f_score) }
 }
-
 impl PartialOrd for AStarNode {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
 }
 
 // -- Systems --
@@ -174,9 +151,7 @@ fn rebuild_track_graph(
     changed: MessageReader<TrackChanged>,
     tracks: Query<&TrackSegment>,
 ) {
-    if changed.is_empty() {
-        return;
-    }
+    if changed.is_empty() { return; }
 
     let mut adjacency: HashMap<GridCoord, HashSet<GridCoord>> = HashMap::new();
     let occupied: HashSet<GridCoord> = tracks.iter().map(|t| t.coord).collect();
@@ -189,7 +164,6 @@ fn rebuild_track_graph(
             }
         }
     }
-
     graph.adjacency = adjacency;
 }
 
@@ -198,10 +172,7 @@ fn update_track_types(
     graph: Res<TrackGraph>,
     mut tracks: Query<&mut TrackSegment>,
 ) {
-    if changed.is_empty() {
-        return;
-    }
-
+    if changed.is_empty() { return; }
     for mut seg in &mut tracks {
         seg.track_type = detect_track_type(seg.coord, &graph);
     }
@@ -214,52 +185,34 @@ fn detect_track_type(coord: GridCoord, graph: &TrackGraph) -> TrackType {
     let has_s = neighbors.contains(&GridCoord::new(coord.x, coord.z + 1));
     let has_w = neighbors.contains(&GridCoord::new(coord.x - 1, coord.z));
 
-    let count = [has_n, has_e, has_s, has_w]
-        .iter()
-        .filter(|&&b| b)
-        .count();
+    let count = [has_n, has_e, has_s, has_w].iter().filter(|&&b| b).count();
 
     match count {
         0 => TrackType::Single,
         1 => {
-            if has_n {
-                TrackType::DeadEnd(Direction::North)
-            } else if has_e {
-                TrackType::DeadEnd(Direction::East)
-            } else if has_s {
-                TrackType::DeadEnd(Direction::South)
-            } else {
-                TrackType::DeadEnd(Direction::West)
-            }
+            if has_n { TrackType::DeadEnd(Direction::North) }
+            else if has_e { TrackType::DeadEnd(Direction::East) }
+            else if has_s { TrackType::DeadEnd(Direction::South) }
+            else { TrackType::DeadEnd(Direction::West) }
         }
         2 => {
-            if has_n && has_s {
-                TrackType::Straight(Axis::NorthSouth)
-            } else if has_e && has_w {
-                TrackType::Straight(Axis::EastWest)
-            } else if has_n && has_e {
-                TrackType::Curve(Corner::NorthEast)
-            } else if has_n && has_w {
-                TrackType::Curve(Corner::NorthWest)
-            } else if has_s && has_e {
-                TrackType::Curve(Corner::SouthEast)
-            } else {
-                TrackType::Curve(Corner::SouthWest)
-            }
+            if has_n && has_s { TrackType::Straight(Axis::NorthSouth) }
+            else if has_e && has_w { TrackType::Straight(Axis::EastWest) }
+            else if has_n && has_e { TrackType::Curve(Corner::NorthEast) }
+            else if has_n && has_w { TrackType::Curve(Corner::NorthWest) }
+            else if has_s && has_e { TrackType::Curve(Corner::SouthEast) }
+            else { TrackType::Curve(Corner::SouthWest) }
         }
         _ => TrackType::Cross,
     }
 }
 
-/// When track changes, mark all existing tracks as needing mesh rebuild.
 fn invalidate_track_meshes(
     mut commands: Commands,
     changed: MessageReader<TrackChanged>,
     tracks_with_mesh: Query<(Entity, &Children), With<HasMesh>>,
 ) {
-    if changed.is_empty() {
-        return;
-    }
+    if changed.is_empty() { return; }
     for (entity, children) in &tracks_with_mesh {
         for child in children.iter() {
             commands.entity(child).despawn();
@@ -268,16 +221,13 @@ fn invalidate_track_meshes(
     }
 }
 
-/// Spawn meshes for any track entity that doesn't have one yet.
 fn spawn_track_meshes(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
     tracks_without_mesh: Query<(Entity, &TrackSegment), Without<HasMesh>>,
 ) {
-    if tracks_without_mesh.is_empty() {
-        return;
-    }
+    if tracks_without_mesh.is_empty() { return; }
 
     let rail_mat = materials.add(StandardMaterial {
         base_color: Color::srgb(0.4, 0.35, 0.3),
@@ -292,15 +242,7 @@ fn spawn_track_meshes(
 
     for (entity, seg) in &tracks_without_mesh {
         let center = seg.coord.world_pos() + Vec3::Y * 0.01;
-        spawn_track_mesh_children(
-            &mut commands,
-            &mut meshes,
-            &rail_mat,
-            &tie_mat,
-            entity,
-            center,
-            &seg.track_type,
-        );
+        spawn_track_mesh_children(&mut commands, &mut meshes, &rail_mat, &tie_mat, entity, center, &seg.track_type);
         commands.entity(entity).insert(HasMesh);
     }
 }
@@ -314,31 +256,22 @@ fn spawn_track_mesh_children(
     center: Vec3,
     track_type: &TrackType,
 ) {
-    // Determine rotation for the whole track piece — applied to parent node
     let rotation = match track_type {
         TrackType::Straight(Axis::NorthSouth) | TrackType::Single => Quat::IDENTITY,
         TrackType::Straight(Axis::EastWest) => Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
         TrackType::DeadEnd(Direction::North | Direction::South) => Quat::IDENTITY,
-        TrackType::DeadEnd(Direction::East | Direction::West) => {
-            Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)
-        }
-        TrackType::Curve(corner) => {
-            // Base curve (rotation=0) connects North and West = NorthWest
-            match corner {
-                Corner::NorthWest => Quat::IDENTITY,
-                Corner::NorthEast => Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2),
-                Corner::SouthWest => Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
-                Corner::SouthEast => Quat::from_rotation_y(std::f32::consts::PI),
-            }
-        }
+        TrackType::DeadEnd(Direction::East | Direction::West) => Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+        TrackType::Curve(corner) => match corner {
+            Corner::NorthWest => Quat::IDENTITY,
+            Corner::NorthEast => Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2),
+            Corner::SouthWest => Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
+            Corner::SouthEast => Quat::from_rotation_y(std::f32::consts::PI),
+        },
         TrackType::Cross => Quat::IDENTITY,
     };
 
     let node = commands
-        .spawn((
-            Transform::from_translation(center).with_rotation(rotation),
-            Visibility::default(),
-        ))
+        .spawn((Transform::from_translation(center).with_rotation(rotation), Visibility::default()))
         .id();
     commands.entity(parent).add_child(node);
 
@@ -351,13 +284,8 @@ fn spawn_track_mesh_children(
         }
         TrackType::Cross => {
             spawn_straight_rails(commands, meshes, rail_mat, tie_mat, node);
-            // Second axis rotated 90°
             let node2 = commands
-                .spawn((
-                    Transform::from_translation(center)
-                        .with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)),
-                    Visibility::default(),
-                ))
+                .spawn((Transform::from_translation(center).with_rotation(Quat::from_rotation_y(std::f32::consts::FRAC_PI_2)), Visibility::default()))
                 .id();
             commands.entity(parent).add_child(node2);
             spawn_straight_rails(commands, meshes, rail_mat, tie_mat, node2);
@@ -365,7 +293,6 @@ fn spawn_track_mesh_children(
     }
 }
 
-/// Spawn rails and ties for a straight track. All positions in local space (NorthSouth orientation).
 fn spawn_straight_rails(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
@@ -373,7 +300,6 @@ fn spawn_straight_rails(
     tie_mat: &Handle<StandardMaterial>,
     parent: Entity,
 ) {
-    // Two rails offset on X
     for offset in [-0.15_f32, 0.15] {
         let rail = commands
             .spawn((
@@ -384,7 +310,6 @@ fn spawn_straight_rails(
             .id();
         commands.entity(parent).add_child(rail);
     }
-    // Ties along Z
     for i in -2..=2 {
         let z = i as f32 * 0.2;
         let tie = commands
@@ -398,7 +323,6 @@ fn spawn_straight_rails(
     }
 }
 
-/// Spawn rails and ties for a curve. All in local space (base = NorthWest corner).
 fn spawn_curve_rails(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
@@ -417,7 +341,6 @@ fn spawn_curve_rails(
             let cx = -0.5 + mid_angle.cos() * rail_r;
             let cz = -0.5 + mid_angle.sin() * rail_r;
             let seg_rot = Quat::from_rotation_y(-mid_angle);
-
             let rail = commands
                 .spawn((
                     Mesh3d(meshes.add(Cuboid::new(0.06, 0.04, seg_len + 0.02))),
@@ -434,7 +357,6 @@ fn spawn_curve_rails(
         let cx = -0.5 + angle.cos() * 0.4;
         let cz = -0.5 + angle.sin() * 0.4;
         let tie_rot = Quat::from_rotation_y(-angle);
-
         let tie = commands
             .spawn((
                 Mesh3d(meshes.add(Cuboid::new(0.5, 0.02, 0.08))),
@@ -455,12 +377,8 @@ pub fn place_track(commands: &mut Commands, coord: GridCoord, existing: &TrackGr
     if existing.has_track(&coord) {
         return false;
     }
-
     commands.spawn((
-        TrackSegment {
-            coord,
-            track_type: TrackType::Single,
-        },
+        TrackSegment { coord, track_type: TrackType::Single },
         Transform::default(),
         Visibility::default(),
     ));

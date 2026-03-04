@@ -1,7 +1,7 @@
 use bevy::prelude::*;
-use viberail_core::{GameSet, GridCoord};
-use viberail_economy::{CargoType, Station};
-use viberail_track::TrackGraph;
+use crate::core::{GameSet, GridCoord};
+use crate::economy::{CargoType, Station};
+use crate::track::TrackGraph;
 
 pub struct TrainPlugin;
 
@@ -20,7 +20,6 @@ impl Plugin for TrainPlugin {
 pub enum TrainState {
     Moving,
     Stopped,
-    /// Waiting at a station for the given remaining seconds.
     WaitingAtStation { remaining: f32 },
 }
 
@@ -31,15 +30,10 @@ pub struct Train {
     pub progress: f32,
     pub speed: f32,
     pub state: TrainState,
-    /// Ordered list of station coords to visit. Loops back to start.
     pub route: Vec<GridCoord>,
-    /// Index into route for the next station to head toward.
     pub route_index: usize,
-    /// Pre-computed path to the next station (list of grid coords to follow).
     pub path: Vec<GridCoord>,
-    /// Current index in `path`.
     pub path_index: usize,
-    /// Cargo currently on this train (passengers).
     pub cargo: u32,
     pub cargo_capacity: u32,
 }
@@ -52,15 +46,10 @@ impl Train {
 
 const STATION_WAIT_SECS: f32 = 3.0;
 
-fn move_trains(
-    time: Res<Time>,
-    graph: Res<TrackGraph>,
-    mut trains: Query<&mut Train>,
-) {
+fn move_trains(time: Res<Time>, graph: Res<TrackGraph>, mut trains: Query<&mut Train>) {
     for mut train in &mut trains {
         match train.state {
             TrainState::Stopped => {
-                // Try to compute path to next station
                 recompute_path(&mut train, &graph);
             }
             TrainState::WaitingAtStation { remaining } => {
@@ -69,42 +58,33 @@ fn move_trains(
                     advance_route(&mut train);
                     recompute_path(&mut train, &graph);
                 } else {
-                    train.state = TrainState::WaitingAtStation {
-                        remaining: new_remaining,
-                    };
+                    train.state = TrainState::WaitingAtStation { remaining: new_remaining };
                 }
                 continue;
             }
             TrainState::Moving => {}
         }
 
-        if train.state != TrainState::Moving {
-            continue;
-        }
+        if train.state != TrainState::Moving { continue; }
 
         train.progress += train.speed * time.delta_secs();
 
         while train.progress >= 1.0 {
             train.progress -= 1.0;
 
-            // Follow pre-computed path
             if train.path_index + 1 < train.path.len() {
                 train.previous_segment = Some(train.current_segment);
                 train.path_index += 1;
                 train.current_segment = train.path[train.path_index];
 
-                // Check if we arrived at target station
                 if let Some(target) = train.current_target_station() {
                     if train.current_segment == target {
                         train.progress = 0.0;
-                        train.state = TrainState::WaitingAtStation {
-                            remaining: STATION_WAIT_SECS,
-                        };
+                        train.state = TrainState::WaitingAtStation { remaining: STATION_WAIT_SECS };
                         break;
                     }
                 }
             } else if train.route.is_empty() {
-                // No route — free-roam like before
                 let neighbors = graph.neighbors_of(&train.current_segment);
                 let next = neighbors
                     .iter()
@@ -124,7 +104,6 @@ fn move_trains(
                     }
                 }
             } else {
-                // Path exhausted but have route — recompute
                 train.progress = 0.0;
                 train.state = TrainState::Stopped;
                 break;
@@ -134,15 +113,12 @@ fn move_trains(
 }
 
 fn advance_route(train: &mut Train) {
-    if train.route.is_empty() {
-        return;
-    }
+    if train.route.is_empty() { return; }
     train.route_index = (train.route_index + 1) % train.route.len();
 }
 
 fn recompute_path(train: &mut Train, graph: &TrackGraph) {
     if train.route.is_empty() {
-        // No route, try free-roam
         let neighbors = graph.neighbors_of(&train.current_segment);
         if !neighbors.is_empty() {
             train.state = TrainState::Moving;
@@ -150,7 +126,6 @@ fn recompute_path(train: &mut Train, graph: &TrackGraph) {
         return;
     }
 
-    // Skip the current station if we're already on it
     let target = train.route[train.route_index];
     if target == train.current_segment {
         advance_route(train);
@@ -162,59 +137,38 @@ fn recompute_path(train: &mut Train, graph: &TrackGraph) {
         train.path_index = 0;
         train.state = TrainState::Moving;
     }
-    // If no path found, stay stopped (will retry next frame if graph changes)
 }
 
-/// When a train is waiting at a station, load/unload cargo.
 fn handle_cargo_at_stations(
     mut trains: Query<&mut Train>,
     mut stations: Query<&mut Station>,
 ) {
     for mut train in &mut trains {
-        let TrainState::WaitingAtStation { .. } = train.state else {
-            continue;
-        };
+        let TrainState::WaitingAtStation { .. } = train.state else { continue };
 
-        // Find the station at this coord
         for mut station in &mut stations {
-            if station.coord != train.current_segment {
-                continue;
-            }
+            if station.coord != train.current_segment { continue; }
 
-            // Unload passengers at any station (for now, all deliveries count)
             if train.cargo > 0 {
                 train.cargo = 0;
             }
 
-            // Load passengers
-            let waiting = station
-                .cargo_waiting
-                .get(&CargoType::Passengers)
-                .copied()
-                .unwrap_or(0);
+            let waiting = station.cargo_waiting.get(&CargoType::Passengers).copied().unwrap_or(0);
             let space = train.cargo_capacity - train.cargo;
             let to_load = waiting.min(space);
             if to_load > 0 {
                 train.cargo += to_load;
-                *station
-                    .cargo_waiting
-                    .entry(CargoType::Passengers)
-                    .or_insert(0) -= to_load;
+                *station.cargo_waiting.entry(CargoType::Passengers).or_insert(0) -= to_load;
             }
-
             break;
         }
     }
 }
 
-fn update_train_transforms(
-    graph: Res<TrackGraph>,
-    mut trains: Query<(&Train, &mut Transform)>,
-) {
+fn update_train_transforms(graph: Res<TrackGraph>, mut trains: Query<(&Train, &mut Transform)>) {
     for (train, mut transform) in &mut trains {
         let current_pos = train.current_segment.world_pos();
 
-        // Determine next position for interpolation
         let next_pos = if !train.path.is_empty() && train.path_index + 1 < train.path.len() {
             train.path[train.path_index + 1].world_pos()
         } else {
@@ -227,10 +181,7 @@ fn update_train_transforms(
                 .unwrap_or(current_pos)
         };
 
-        let prev_pos = train
-            .previous_segment
-            .map(|p| p.world_pos())
-            .unwrap_or(current_pos);
+        let prev_pos = train.previous_segment.map(|p| p.world_pos()).unwrap_or(current_pos);
 
         let pos = current_pos.lerp(next_pos, train.progress);
         transform.translation = pos + Vec3::Y * 0.15;
@@ -243,7 +194,6 @@ fn update_train_transforms(
     }
 }
 
-/// Spawn a train at the given track coordinate.
 pub fn spawn_train(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
@@ -251,7 +201,6 @@ pub fn spawn_train(
     coord: GridCoord,
 ) -> Entity {
     let pos = coord.world_pos() + Vec3::Y * 0.15;
-
     commands
         .spawn((
             Train {
