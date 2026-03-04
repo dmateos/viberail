@@ -10,6 +10,7 @@ mod ui;
 use bevy::{prelude::*, window::WindowResolution};
 use crate::core::{BuildMode, GameSet, HoveredCell};
 use crate::economy::{PlayerWallet, Station};
+use crate::terrain::TerrainMap;
 use crate::track::{TrackGraph, TrackSegment};
 use crate::train::Train;
 
@@ -49,6 +50,7 @@ fn handle_build_input(
     hovered: Res<HoveredCell>,
     mode: Res<State<BuildMode>>,
     graph: Res<TrackGraph>,
+    terrain_map: Res<TerrainMap>,
     mut wallet: ResMut<PlayerWallet>,
     track_query: Query<(Entity, &TrackSegment)>,
     station_query: Query<(Entity, &Station)>,
@@ -61,7 +63,7 @@ fn handle_build_input(
     if mouse.just_pressed(MouseButton::Left) {
         match **mode {
             BuildMode::TrackPlace | BuildMode::None => {
-                track::place_track(&mut commands, coord, &graph, &mut wallet);
+                track::place_track(&mut commands, coord, &graph, &terrain_map, &mut wallet);
             }
             BuildMode::StationPlace => {
                 economy::place_station(&mut commands, coord, &graph, &station_query, &mut wallet);
@@ -83,7 +85,7 @@ fn handle_build_input(
     if keyboard.just_pressed(KeyCode::KeyT) && graph.has_track(&coord) {
         let occupied = train_query.iter().any(|t| t.current_segment == coord);
         if !occupied {
-            train::spawn_train(&mut commands, &mut meshes, &mut materials, coord);
+            train::spawn_train(&mut commands, &mut meshes, &mut materials, &terrain_map, coord);
         }
     }
 

@@ -100,4 +100,4 @@ pub enum BuildMode {
 #[derive(Resource, Default, Debug)]
 pub struct HoveredCell(pub Option<GridCoord>);
 
-pub const GRID_SIZE: i32 = 64;
+pub const GRID_SIZE: i32 = 128;

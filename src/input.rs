@@ -1,5 +1,6 @@
 use bevy::{prelude::*, window::PrimaryWindow};
-use crate::core::{GridCoord, HoveredCell};
+use crate::core::HoveredCell;
+use crate::terrain::{raycast_terrain, TerrainMap};
 
 pub struct InputPlugin;
 
@@ -13,6 +14,7 @@ impl Plugin for InputPlugin {
 fn mouse_pick_grid(
     camera_query: Query<(&Camera, &GlobalTransform)>,
     window_query: Query<&Window, With<PrimaryWindow>>,
+    terrain_map: Res<TerrainMap>,
     mut hovered: ResMut<HoveredCell>,
 ) {
     let Ok((camera, cam_transform)) = camera_query.single() else { return };
@@ -33,12 +35,5 @@ fn mouse_pick_grid(
         return;
     }
 
-    let t = -ray.origin.y / ray.direction.y;
-    if t < 0.0 {
-        hovered.0 = None;
-        return;
-    }
-
-    let hit = ray.origin + ray.direction * t;
-    hovered.0 = Some(GridCoord::from_world(hit));
+    hovered.0 = raycast_terrain(&terrain_map, &ray, 800.0, 0.35);
 }

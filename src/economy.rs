@@ -3,6 +3,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use crate::core::{GameSet, GridCoord, GRID_SIZE};
 use crate::track::TrackGraph;
+use crate::terrain::{terrain_world_pos, TerrainMap};
 
 pub struct EconomyPlugin;
 
@@ -282,6 +283,7 @@ fn spawn_station_meshes(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    terrain_map: Res<TerrainMap>,
     stations_without_mesh: Query<(Entity, &Station), Without<StationHasMesh>>,
 ) {
     if stations_without_mesh.is_empty() { return; }
@@ -298,7 +300,7 @@ fn spawn_station_meshes(
     });
 
     for (entity, station) in &stations_without_mesh {
-        let center = station.coord.world_pos();
+        let center = terrain_world_pos(&terrain_map, station.coord);
 
         let platform = commands.spawn((
             Mesh3d(meshes.add(Cuboid::new(0.9, 0.08, 0.9))),
@@ -330,6 +332,7 @@ fn spawn_town_meshes(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    terrain_map: Res<TerrainMap>,
     towns_without_mesh: Query<(Entity, &Town), Without<TownHasMesh>>,
 ) {
     if towns_without_mesh.is_empty() { return; }
@@ -346,7 +349,7 @@ fn spawn_town_meshes(
     });
 
     for (entity, town) in &towns_without_mesh {
-        let center = town.coord.world_pos();
+        let center = terrain_world_pos(&terrain_map, town.coord);
 
         // Main building
         let main_building = commands.spawn((
@@ -388,12 +391,13 @@ fn spawn_industry_meshes(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    terrain_map: Res<TerrainMap>,
     industries_without_mesh: Query<(Entity, &Industry), Without<IndustryHasMesh>>,
 ) {
     if industries_without_mesh.is_empty() { return; }
 
     for (entity, industry) in &industries_without_mesh {
-        let center = industry.coord.world_pos();
+        let center = terrain_world_pos(&terrain_map, industry.coord);
 
         let (color, height) = match industry.industry_type {
             IndustryType::Farm => (Color::srgb(0.6, 0.7, 0.3), 0.25),

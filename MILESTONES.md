@@ -36,13 +36,13 @@
 - **Test**: Connect mine to town, run train, watch money increase
 
 ## M5: Procedural Terrain (Week 12-14)
-- [ ] Noise-based heightmap (Perlin/Simplex)
-- [ ] Biomes from height+moisture: water, grass, forest, mountain, sand
-- [ ] Chunked terrain mesh with per-vertex biome colors, flat shading
-- [ ] Instanced low-poly trees on forest cells
-- [ ] Water as flat blue quads at sea level
+- [x] Noise-based heightmap (Perlin/Simplex-like value noise)
+- [x] Biomes from height+moisture: water, grass, forest, mountain, sand
+- [x] Chunked terrain mesh with per-vertex biome colors, flat shading
+- [x] Instanced low-poly trees on forest cells
+- [x] Water as flat blue quads at sea level
 - [ ] Procedural town/industry placement on suitable terrain
-- [ ] Track follows terrain Y, costs more on slopes, blocked by water/steep
+- [x] Track follows terrain Y, costs more on slopes, blocked by water/steep
 - **Test**: Generate map with varied terrain, towns at reasonable spots
 
 ## M6: Signals + Multiple Trains (Week 15-18)

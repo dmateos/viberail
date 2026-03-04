@@ -4,6 +4,7 @@ use std::collections::{BinaryHeap, HashMap, HashSet};
 use bevy::prelude::*;
 use crate::core::{Direction, GameSet, GridCoord, GRID_SIZE};
 use crate::economy::{PlayerWallet, TRACK_COST};
+use crate::terrain::{is_water_cell, terrain_height_at_coord, track_world_pos, TerrainMap};
 
 pub struct TrackPlugin;
 
@@ -226,6 +227,8 @@ fn spawn_track_meshes(
     mut commands: Commands,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
+    graph: Res<TrackGraph>,
+    terrain_map: Res<TerrainMap>,
     tracks_without_mesh: Query<(Entity, &TrackSegment), Without<HasMesh>>,
 ) {
     if tracks_without_mesh.is_empty() { return; }
@@ -242,8 +245,18 @@ fn spawn_track_meshes(
     });
 
     for (entity, seg) in &tracks_without_mesh {
-        let center = seg.coord.world_pos() + Vec3::Y * 0.01;
-        spawn_track_mesh_children(&mut commands, &mut meshes, &rail_mat, &tie_mat, entity, center, &seg.track_type);
+        let center = track_world_pos(&terrain_map, seg.coord) + Vec3::Y * 0.05;
+        let slope_tilt = track_slope_rotation(seg.coord, &seg.track_type, &graph, &terrain_map);
+        spawn_track_mesh_children(
+            &mut commands,
+            &mut meshes,
+            &rail_mat,
+            &tie_mat,
+            entity,
+            center,
+            &seg.track_type,
+            slope_tilt,
+        );
         commands.entity(entity).insert(HasMesh);
     }
 }
@@ -256,8 +269,9 @@ fn spawn_track_mesh_children(
     parent: Entity,
     center: Vec3,
     track_type: &TrackType,
+    slope_tilt: Quat,
 ) {
-    let rotation = match track_type {
+    let base_rotation = match track_type {
         TrackType::Straight(Axis::NorthSouth) | TrackType::Single => Quat::IDENTITY,
         TrackType::Straight(Axis::EastWest) => Quat::from_rotation_y(std::f32::consts::FRAC_PI_2),
         TrackType::DeadEnd(Direction::North | Direction::South) => Quat::IDENTITY,
@@ -270,6 +284,7 @@ fn spawn_track_mesh_children(
         },
         TrackType::Cross => Quat::IDENTITY,
     };
+    let rotation = base_rotation * slope_tilt;
 
     let node = commands
         .spawn((Transform::from_translation(center).with_rotation(rotation), Visibility::default()))
@@ -304,7 +319,7 @@ fn spawn_straight_rails(
     for offset in [-0.15_f32, 0.15] {
         let rail = commands
             .spawn((
-                Mesh3d(meshes.add(Cuboid::new(0.06, 0.04, 0.9))),
+                Mesh3d(meshes.add(Cuboid::new(0.06, 0.04, 1.04))),
                 MeshMaterial3d(rail_mat.clone()),
                 Transform::from_translation(Vec3::new(offset, 0.02, 0.0)),
             ))
@@ -321,6 +336,69 @@ fn spawn_straight_rails(
             ))
             .id();
         commands.entity(parent).add_child(tie);
+    }
+}
+
+fn track_slope_rotation(
+    coord: GridCoord,
+    track_type: &TrackType,
+    graph: &TrackGraph,
+    terrain_map: &TerrainMap,
+) -> Quat {
+    let center_h = terrain_height_at_coord(terrain_map, coord);
+    let h = |c: GridCoord| terrain_height_at_coord(terrain_map, c);
+
+    let north = GridCoord::new(coord.x, coord.z - 1);
+    let south = GridCoord::new(coord.x, coord.z + 1);
+    let east = GridCoord::new(coord.x + 1, coord.z);
+    let west = GridCoord::new(coord.x - 1, coord.z);
+
+    match track_type {
+        TrackType::Straight(Axis::NorthSouth) => {
+            if graph.has_track(&north) && graph.has_track(&south) {
+                let pitch = ((h(south) - h(north)) * 0.5).atan();
+                Quat::from_rotation_x(-pitch)
+            } else {
+                Quat::IDENTITY
+            }
+        }
+        TrackType::Straight(Axis::EastWest) => {
+            if graph.has_track(&west) && graph.has_track(&east) {
+                let pitch = ((h(east) - h(west)) * 0.5).atan();
+                Quat::from_rotation_x(-pitch)
+            } else {
+                Quat::IDENTITY
+            }
+        }
+        TrackType::DeadEnd(Direction::North) => {
+            if graph.has_track(&north) {
+                Quat::from_rotation_x(-((center_h - h(north))).atan())
+            } else {
+                Quat::IDENTITY
+            }
+        }
+        TrackType::DeadEnd(Direction::South) => {
+            if graph.has_track(&south) {
+                Quat::from_rotation_x(-((h(south) - center_h)).atan())
+            } else {
+                Quat::IDENTITY
+            }
+        }
+        TrackType::DeadEnd(Direction::East) => {
+            if graph.has_track(&east) {
+                Quat::from_rotation_x(-((h(east) - center_h)).atan())
+            } else {
+                Quat::IDENTITY
+            }
+        }
+        TrackType::DeadEnd(Direction::West) => {
+            if graph.has_track(&west) {
+                Quat::from_rotation_x(-((center_h - h(west))).atan())
+            } else {
+                Quat::IDENTITY
+            }
+        }
+        TrackType::Single | TrackType::Curve(_) | TrackType::Cross => Quat::IDENTITY,
     }
 }
 
@@ -371,15 +449,28 @@ fn spawn_curve_rails(
 
 // -- Public API --
 
-pub fn place_track(commands: &mut Commands, coord: GridCoord, existing: &TrackGraph, wallet: &mut PlayerWallet) -> bool {
-    if !wallet.can_afford(TRACK_COST) { return false; }
+const MAX_TRACK_SLOPE: f32 = 0.18;
+const SLOPE_COST_MULT: f32 = 380.0;
+
+pub fn place_track(
+    commands: &mut Commands,
+    coord: GridCoord,
+    existing: &TrackGraph,
+    terrain_map: &TerrainMap,
+    wallet: &mut PlayerWallet,
+) -> bool {
     if coord.x < 0 || coord.x >= GRID_SIZE || coord.z < 0 || coord.z >= GRID_SIZE {
+        return false;
+    }
+    if is_water_cell(terrain_map, coord) {
         return false;
     }
     if existing.has_track(&coord) {
         return false;
     }
-    wallet.spend(TRACK_COST);
+    let cost = track_build_cost(coord, existing, terrain_map);
+    if !wallet.can_afford(cost) { return false; }
+    wallet.spend(cost);
     commands.spawn((
         TrackSegment { coord, track_type: TrackType::Single },
         Transform::default(),
@@ -402,4 +493,27 @@ pub fn remove_track(
         }
     }
     false
+}
+
+fn track_build_cost(coord: GridCoord, graph: &TrackGraph, terrain_map: &TerrainMap) -> i32 {
+    let center_h = terrain_height_at_coord(terrain_map, coord);
+    let mut max_slope = 0.0_f32;
+
+    for neighbor in coord.neighbors() {
+        if !graph.has_track(&neighbor) {
+            continue;
+        }
+        let nh = terrain_height_at_coord(terrain_map, neighbor);
+        let slope = (center_h - nh).abs();
+        if slope > MAX_TRACK_SLOPE {
+            return i32::MAX;
+        }
+        max_slope = max_slope.max(slope);
+    }
+
+    if max_slope > MAX_TRACK_SLOPE {
+        i32::MAX
+    } else {
+        TRACK_COST + (max_slope * SLOPE_COST_MULT) as i32
+    }
 }

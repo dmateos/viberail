@@ -84,7 +84,7 @@ fn update_toolbar_text(
     };
 
     **text = format!(
-        "${money}  |  [1] Track  [2] Station  [3] Demolish  [Esc] Select  |  Mode: {mode_str}  |  {hover_str}  |  [T] Train  [R] Route",
+        "${money}  |  [1] Track  [2] Station  [3] Demolish  [Esc] Select  |  Mode: {mode_str}  |  {hover_str}  |  [T] Train  [R] Route  [Z/X] Tilt",
         money = wallet.money,
     );
 

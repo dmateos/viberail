@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use bevy::prelude::*;
 use crate::core::{GameSet, GridCoord};
 use crate::economy::{CargoType, PlayerWallet, Station, delivery_income};
+use crate::terrain::{track_world_pos, TerrainMap};
 use crate::track::TrackGraph;
 
 pub struct TrainPlugin;
@@ -201,23 +202,30 @@ fn handle_cargo_at_stations(
     }
 }
 
-fn update_train_transforms(graph: Res<TrackGraph>, mut trains: Query<(&Train, &mut Transform)>) {
+fn update_train_transforms(
+    graph: Res<TrackGraph>,
+    terrain_map: Res<TerrainMap>,
+    mut trains: Query<(&Train, &mut Transform)>,
+) {
     for (train, mut transform) in &mut trains {
-        let current_pos = train.current_segment.world_pos();
+        let current_pos = track_world_pos(&terrain_map, train.current_segment);
 
         let next_pos = if !train.path.is_empty() && train.path_index + 1 < train.path.len() {
-            train.path[train.path_index + 1].world_pos()
+            track_world_pos(&terrain_map, train.path[train.path_index + 1])
         } else {
             let neighbors = graph.neighbors_of(&train.current_segment);
             neighbors
                 .iter()
                 .find(|&&n| Some(n) != train.previous_segment)
                 .or(neighbors.first())
-                .map(|n| n.world_pos())
+                .map(|n| track_world_pos(&terrain_map, *n))
                 .unwrap_or(current_pos)
         };
 
-        let prev_pos = train.previous_segment.map(|p| p.world_pos()).unwrap_or(current_pos);
+        let prev_pos = train
+            .previous_segment
+            .map(|p| track_world_pos(&terrain_map, p))
+            .unwrap_or(current_pos);
 
         let pos = current_pos.lerp(next_pos, train.progress);
         transform.translation = pos + Vec3::Y * 0.15;
@@ -234,9 +242,10 @@ pub fn spawn_train(
     commands: &mut Commands,
     meshes: &mut ResMut<Assets<Mesh>>,
     materials: &mut ResMut<Assets<StandardMaterial>>,
+    terrain_map: &TerrainMap,
     coord: GridCoord,
 ) -> Entity {
-    let pos = coord.world_pos() + Vec3::Y * 0.15;
+    let pos = track_world_pos(terrain_map, coord) + Vec3::Y * 0.15;
     commands
         .spawn((
             Train {
